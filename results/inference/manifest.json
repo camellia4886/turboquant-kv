@@ -1,0 +1,40 @@
+{
+  "model_id": "Qwen/Qwen3-0.6B",
+  "model_revision": "167b8104f88905a951069f5f95f9776908da5f68",
+  "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+  "layers": 28,
+  "dataset_id": "Salesforce/wikitext",
+  "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "dataset_file": "wikitext-2-raw-v1/test-00000-of-00001.parquet",
+  "dataset_sha256": "5f1bea067869d04849c0f975a2b29c4ff47d867f484f5010ea5e861eab246d91",
+  "dataset_tokens": 298939,
+  "contexts": [
+    128,
+    512,
+    1024
+  ],
+  "anchors": [
+    60604,
+    120184,
+    179765,
+    239345
+  ],
+  "steps": 12,
+  "modes": [
+    "fp32",
+    "fp16",
+    "int4",
+    "tq4_inverse",
+    "tq4_rotated",
+    "fp16_k_tq4_v"
+  ],
+  "rotation_seed": 7,
+  "torch_threads": 4,
+  "openblas_threads": "1",
+  "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.14",
+  "torch": "2.8.0+cpu",
+  "transformers": "4.57.3",
+  "numpy": "2.5.5"
+}

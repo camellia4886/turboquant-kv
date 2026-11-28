@@ -1,0 +1,60 @@
+{
+  "manifest_version": 1,
+  "source": "all",
+  "bits": [
+    2,
+    3,
+    4
+  ],
+  "rotation_seeds": [
+    7,
+    19,
+    31
+  ],
+  "synthetic_context_lengths": [
+    128,
+    512
+  ],
+  "timing_repeats": 5,
+  "total_trials": 448,
+  "python": "3.12.14",
+  "numpy": "2.5.5",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "cpu": "Intel64 Family 6 Model 183 Stepping 1, GenuineIntel",
+  "openblas_threads": "1",
+  "omp_threads": "1",
+  "fixture_sha256": "1d5e11602d80c47d1b48568a0b2e8e4cebbe224c0549075940645deadf849d69",
+  "capture": {
+    "model_id": "Qwen/Qwen3-0.6B",
+    "revision": "167b8104f88905a951069f5f95f9776908da5f68",
+    "checkpoint_sha256": "f47f71177f32bcd101b7573ec9171e6a57f4f4d31148d38e382306f42996874b",
+    "checkpoint_origin": "https://www.modelscope.cn/models/Qwen/Qwen3-0.6B",
+    "layer_zero_based": 12,
+    "capture": "Q/K after RoPE and V before GQA expansion, Transformers eager, fp32",
+    "torch_version": "2.8.0+cpu",
+    "transformers_version": "4.57.3",
+    "cases": [
+      {
+        "name": "zh",
+        "tokens": 235,
+        "queries": 24,
+        "eager_relative_rmse": 4.149651442092216e-07,
+        "prompt_sha256": "1ffa5249d33145087eff6b946512343ee62d3b0cba6e6f2ca57d886f0a711055"
+      },
+      {
+        "name": "en",
+        "tokens": 235,
+        "queries": 24,
+        "eager_relative_rmse": 4.299796233190182e-07,
+        "prompt_sha256": "dbd2056abd8fadc024033ad1bfadb7da5eba77394318a41ff5439a3afdc8ad98"
+      },
+      {
+        "name": "code",
+        "tokens": 229,
+        "queries": 24,
+        "eager_relative_rmse": 4.4228290132235385e-07,
+        "prompt_sha256": "7b7c80c519a70db9fa59f6321d809c0d3d0bf83083ad8ca68acb97e8516df09c"
+      }
+    ]
+  }
+}

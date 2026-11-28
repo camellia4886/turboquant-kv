@@ -1,0 +1,40 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+  "vram_bytes": 8546484224,
+  "torch": "2.8.0+cu128",
+  "cuda": "12.8",
+  "model": "Qwen/Qwen3-0.6B",
+  "model_revision": "167b8104f88905a951069f5f95f9776908da5f68",
+  "weight_dtype": "float16",
+  "backend": "PyTorch SDPA",
+  "dataset": "Salesforce/wikitext",
+  "dataset_revision": "b08601e04326c79dfdd32d625aee71d232d685c3",
+  "anchors": [
+    77802,
+    151509,
+    225215
+  ],
+  "contexts": [
+    512,
+    2048,
+    4096
+  ],
+  "steps": 16,
+  "demo_prompt": "用三句话解释大语言模型的 KV Cache，以及为什么长对话会消耗更多显存。",
+  "demo": [
+    {
+      "mode": "fp16",
+      "generated_tokens": 80,
+      "first_token_ms": 35.89240000292193,
+      "median_decode_ms": 29.21269999933429,
+      "text": "大语言模型的 **KV Cache** 是一种优化机制，用于存储模型在推理过程中生成的 **Key-Value 对**。这些对通常用于后续的推理或处理，以减少重复计算和提高效率。通过缓存，模型可以快速访问这些对，避免重复计算，从而节省显存资源。\n\n长对话会消耗更多显存的原因在于：**模型需要"
+    },
+    {
+      "mode": "fp16_k_tq4_v",
+      "generated_tokens": 80,
+      "first_token_ms": 38.29149999364745,
+      "median_decode_ms": 37.878000002820045,
+      "text": "大语言模型的 **KV Cache** 是一种优化机制，用于存储模型在推理过程中生成的 **Key-Value 对**。这些对通常用于后续的推理或处理，以减少重复计算和提高效率。通过缓存，模型可以快速访问这些对，避免重复计算，从而节省显存资源。\n\n长对话会消耗更多显存的原因在于：**模型需要"
+    }
+  ]
+}

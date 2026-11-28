@@ -1,0 +1,20 @@
+{
+  "gpu": "NVIDIA GeForce RTX 5060 Laptop GPU",
+  "prompt": "请用不超过30个汉字回答：为什么对话越长，KV Cache 越大？",
+  "runs": [
+    {
+      "mode": "fp16",
+      "generated_tokens": 8,
+      "first_token_ms": 254.96849999763072,
+      "median_decode_ms": 30.967450002208352,
+      "text": "对话越长，KV Cache越大。"
+    },
+    {
+      "mode": "fp16_k_tq4_v",
+      "generated_tokens": 8,
+      "first_token_ms": 79.03530000476167,
+      "median_decode_ms": 40.363499996601604,
+      "text": "对话越长，KV Cache越大。"
+    }
+  ]
+}
