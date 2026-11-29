@@ -9,10 +9,14 @@ if HAS_MODEL_RUNTIME:
     import torch
     from transformers import Qwen3Config, Qwen3ForCausalLM
 
-    from cuda_cache import CudaCodec
+    from cuda_cache import CudaCacheSetup, CudaCodec
     from inference_cache import StoredLayer, setup_cache
     from quantization import VectorQuantizer
     from run_inference import forward_last
+
+    HAS_FUSED_RUNTIME = torch.cuda.is_available() and importlib.util.find_spec("cupy") is not None
+else:
+    HAS_FUSED_RUNTIME = False
 
 
 @unittest.skipUnless(HAS_MODEL_RUNTIME, "Optional model runtime is not installed")
@@ -130,6 +134,53 @@ class InferenceCacheTests(unittest.TestCase):
             rtol=6e-4,
             atol=5e-5,
         )
+
+
+@unittest.skipUnless(HAS_FUSED_RUNTIME, "Optional CuPy CUDA runtime is not installed")
+class FusedValueTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(torch.inference_mode())
+        self.device = torch.device("cuda:0")
+        torch.manual_seed(17)
+
+    def test_strided_append_on_a_nondefault_stream(self):
+        from fused_values import FusedValueRestorer
+
+        reference_stream = torch.cuda.current_stream(self.device)
+        stream = torch.cuda.Stream(device=self.device)
+        stream.wait_stream(reference_stream)
+        with torch.cuda.stream(stream):
+            codec = CudaCodec.create(128, self.device)
+            values = torch.randn((2, 3, 19, 128), dtype=torch.float16, device=self.device)
+            values[..., 0, :].zero_()
+            packed, norms, rotated = codec.pack(values)
+            incoming = rotated[..., 13:15, :]
+            restored = FusedValueRestorer()(packed, norms, incoming, codec.decode_table, 13)
+            expected = torch.cat((
+                codec.unpack_rotated(packed[..., :13, :], norms[..., :13, :]), incoming,
+            ), dim=-2)
+            torch.testing.assert_close(restored, expected, rtol=6e-4, atol=1e-5)
+            self.assertTrue(torch.equal(restored[..., -2:, :], incoming))
+        stream.synchronize()
+
+    def test_fused_mode_matches_original_cache_through_qwen3(self):
+        config = Qwen3Config(
+            vocab_size=64, hidden_size=32, intermediate_size=48, num_hidden_layers=2,
+            num_attention_heads=4, num_key_value_heads=2, head_dim=8,
+        )
+        model = Qwen3ForCausalLM(config).to(device=self.device, dtype=torch.float16).eval()
+        ids = torch.tensor([[1, 5, 9, 12, 6, 15, 17]], device=self.device)
+        results = []
+        for mode in ("fp16_k_tq4_v", "fp16_k_tq4_v_fused"):
+            setup = CudaCacheSetup(mode, config, self.device)
+            model.set_attn_implementation(setup.backend)
+            cache = setup.create(9)
+            prefill = forward_last(model, ids[:, :4], cache)
+            decode = [forward_last(model, step, cache) for step in ids[:, 4:].split(1, dim=-1)]
+            results.append((torch.stack([prefill, *decode]), setup.storage_bytes(cache)))
+            self.assertTrue(all(layer.get_seq_length() == 7 for layer in cache.layers))
+        torch.testing.assert_close(results[0][0], results[1][0], rtol=1e-3, atol=1e-4)
+        self.assertEqual(results[0][1], results[1][1])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,5 @@
+mode,context,steps,forward_ms,cache_update_ms,encode_v_ms,reconstruct_v_ms,attention_ms,decode_peak_allocated_mib
+fp16_k_tq4_v,2048,8,43.293,12.7817,6.1408,4.0977,12.1349,1365.703
+fp16_k_tq4_v_fused,2048,8,40.0498,10.0611,5.5805,2.2489,12.2727,1365.705
+fp16_k_tq4_v,4096,8,49.1129,10.0066,2.7564,6.0923,25.7583,1565.746
+fp16_k_tq4_v_fused,4096,8,50.5891,7.6693,3.7628,2.2052,28.0429,1565.842

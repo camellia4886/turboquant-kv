@@ -2,6 +2,8 @@
 
 项目把 TurboQuant-MSE 接入 **Qwen3-0.6B 全部 28 层的实际 CPU 推理**。压缩后的 KV Cache 跨解码步骤保留，模型基于它生成文本。另有单层实验，用于分析随机旋转、球面码本和 K/V 分别量化对注意力的影响。 [TurboQuant 论文](https://arxiv.org/html/2504.19874v1#S3.SS1)
 
+**CUDA 融合优化。** 在 RTX 5060 Laptop GPU 上，4,096 token 时把 4 位 V 的解包、反量化和拼接融合到一个 CUDA kernel，常驻 KV 维持 284.7 MiB，解码从 18.82 提升到 21.08 tokens/s。 [实测报告与复跑命令](cuda-fused.md)
+
 ## 整模推理
 
 `inference_cache.py` 使用 Transformers 的 `CacheLayerMixin` 和注册式注意力接口。预填充写入缓存，每个解码步只新增当前 token 的码字和尺度。历史 K/V 的常驻存储使用打包字节，注意力计算时临时解包。缓存以给定的最大 token 数预分配，一次跑一个序列。 [Transformers 缓存接口](https://github.com/huggingface/transformers/blob/v4.57.3/src/transformers/cache_utils.py) · [Qwen3 注意力实现](https://github.com/huggingface/transformers/blob/v4.57.3/src/transformers/models/qwen3/modeling_qwen3.py)

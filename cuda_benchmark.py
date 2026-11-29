@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from transformers import TextStreamer
 
-from cuda_cache import MODES, CudaCacheSetup
+from cuda_cache import BASELINE_MODES, FUSED_MODE, MODES, CudaCacheSetup
 from evaluate_inference import DATASET, DATASET_REVISION, read_test_tokens, write_csv
 from extract_qwen import MODEL_ID, MODEL_REVISION
 from run_inference import forward_last, load_qwen
@@ -109,7 +109,7 @@ def run(args: argparse.Namespace) -> None:
     print(f"{properties.name}, CUDA {torch.version.cuda}, VRAM {properties.total_memory / MIB:.0f} MiB",
           flush=True)
     tokenizer, model = load_qwen(args.model_dir, threads=4, device=str(DEVICE))
-    setups = {mode: CudaCacheSetup(mode, model.config, DEVICE) for mode in MODES}
+    setups = {mode: CudaCacheSetup(mode, model.config, DEVICE) for mode in args.modes}
     tokens = read_test_tokens(tokenizer, args.dataset_file)
     max_context = max(args.contexts)
     if tokens.numel() <= max_context + args.steps + args.windows:
@@ -130,7 +130,8 @@ def run(args: argparse.Namespace) -> None:
         targets = tokens[anchor + 1:anchor + args.steps + 1].to(DEVICE)
         for context in args.contexts:
             prefix = tokens[anchor - context:anchor].unsqueeze(0).to(DEVICE)
-            modes = MODES if window_index % 2 == 0 else MODES[::-1]
+            offset = window_index % len(args.modes)
+            modes = args.modes[offset:] + args.modes[:offset]
             measurements = {}
             for mode in modes:
                 window, steps = measure_window(model, setups[mode], prefix, inputs, targets)
@@ -139,21 +140,26 @@ def run(args: argparse.Namespace) -> None:
                 print(f"context={context:>4} window={window_index + 1} {mode:>12} "
                       f"decode p50={median(row['decode_ms'] for row in steps):.2f} ms",
                       flush=True)
-            for mode in MODES:
-                for step, base in zip(measurements[mode], measurements["fp16"], strict=True):
-                    step_rows.append({
+            for mode in args.modes:
+                for index, (step, base) in enumerate(zip(measurements[mode], measurements["fp16"], strict=True)):
+                    row = {
                         "mode": mode, "context": context, "window": window_index,
                         "step": step["step"], "decode_ms": step["decode_ms"], "nll": step["nll"],
                         "matches_fp16": int(step["predicted"] == base["predicted"]),
-                    })
+                    }
+                    if "fp16_k_tq4_v" in measurements:
+                        mixed = measurements["fp16_k_tq4_v"][index]
+                        row["matches_original_mixed"] = int(step["predicted"] == mixed["predicted"])
+                        row["nll_delta_vs_original_mixed"] = step["nll"] - mixed["nll"]
+                    step_rows.append(row)
 
     summary = []
     for context in args.contexts:
-        for mode in MODES:
+        for mode in args.modes:
             matching = [row for row in step_rows if row["mode"] == mode and row["context"] == context]
             cases = [row for row in window_rows if row["mode"] == mode and row["context"] == context]
             p50, p95 = np.percentile([row["decode_ms"] for row in matching], [50, 95])
-            summary.append({
+            row = {
                 "mode": mode, "context": context, "scored_tokens": len(matching),
                 "first_token_p50_ms": median(row["first_token_ms"] for row in cases),
                 "decode_p50_ms": float(p50), "decode_p95_ms": float(p95),
@@ -162,7 +168,13 @@ def run(args: argparse.Namespace) -> None:
                 "peak_allocated_mib": max(row["peak_allocated_bytes"] for row in cases) / MIB,
                 "perplexity": math.exp(mean(row["nll"] for row in matching)),
                 "agreement_with_fp16": mean(row["matches_fp16"] for row in matching),
-            })
+            }
+            if "matches_original_mixed" in matching[0]:
+                row["agreement_with_original_mixed"] = mean(r["matches_original_mixed"] for r in matching)
+                row["max_abs_nll_delta_vs_original_mixed"] = max(
+                    abs(r["nll_delta_vs_original_mixed"]) for r in matching
+                )
+            summary.append(row)
 
     args.out.mkdir(parents=True, exist_ok=True)
     write_csv(args.out / "decode_steps.csv", step_rows)
@@ -174,9 +186,13 @@ def run(args: argparse.Namespace) -> None:
         "cuda": torch.version.cuda, "model": MODEL_ID, "model_revision": MODEL_REVISION,
         "weight_dtype": "float16", "backend": "PyTorch SDPA", "dataset": DATASET,
         "dataset_revision": DATASET_REVISION, "anchors": anchors.tolist(),
-        "contexts": args.contexts, "steps": args.steps, "demo_prompt": args.prompt,
+        "contexts": args.contexts, "steps": args.steps, "modes": args.modes, "demo_prompt": args.prompt,
         "demo": demo,
     }
+    if FUSED_MODE in args.modes:
+        import cupy
+
+        metadata["cupy"] = cupy.__version__
     (args.out / "manifest.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
@@ -185,6 +201,7 @@ if __name__ == "__main__":
     parser.add_argument("--model-dir", type=Path)
     parser.add_argument("--dataset-file", type=Path)
     parser.add_argument("--contexts", type=int, nargs="+", default=[512, 2048, 4096])
+    parser.add_argument("--modes", choices=MODES, nargs="+", default=list(BASELINE_MODES))
     parser.add_argument("--windows", type=int, default=3)
     parser.add_argument("--steps", type=int, default=16)
     parser.add_argument("--prompt", default=DEMO_PROMPT)
@@ -196,4 +213,6 @@ if __name__ == "__main__":
         len(args.contexts) != len(set(args.contexts))
     ):
         parser.error("Use positive counts and unique context lengths")
+    if "fp16" not in args.modes or len(args.modes) != len(set(args.modes)):
+        parser.error("Select unique modes that include the fp16 reference")
     run(args)

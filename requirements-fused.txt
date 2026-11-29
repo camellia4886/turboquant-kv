@@ -1,0 +1,3 @@
+-r requirements-inference.txt
+cupy-cuda12x==14.2.0
+nvidia-cuda-runtime-cu12==12.8.90

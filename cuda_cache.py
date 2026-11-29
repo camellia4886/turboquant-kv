@@ -12,7 +12,9 @@ from inference_cache import StoredLayer
 from quantization import VectorQuantizer
 
 
-MODES = ("fp16", "fp16_k_tq4_v")
+BASELINE_MODES = ("fp16", "fp16_k_tq4_v")
+FUSED_MODE = "fp16_k_tq4_v_fused"
+MODES = (*BASELINE_MODES, FUSED_MODE)
 
 
 @dataclass(frozen=True)
@@ -61,9 +63,10 @@ class CudaCodec:
 class CudaMixedLayer(StoredLayer):
     """Append-only GPU buffers, one packed value row per head and token."""
 
-    def __init__(self, capacity: int, codec: CudaCodec):
+    def __init__(self, capacity: int, codec: CudaCodec, fused_restore=None):
         super().__init__(capacity)
         self.codec = codec
+        self.fused_restore = fused_restore
 
     def lazy_initialization(self, key_states: torch.Tensor):
         device = key_states.device
@@ -101,12 +104,15 @@ class CudaMixedLayer(StoredLayer):
         self.codes[..., start:end, :].copy_(codes)
         self.scales[..., start:end, :].copy_(scales)
         if start:
-            restored = self.codec.unpack_rotated(
-                self.codes[..., :start, :], self.scales[..., :start, :]
-            )
-            current_values = torch.cat((restored, current_values), dim=-2)
+            current_values = self.restore_values(start, current_values)
         self.length = end
         return self.keys[..., :end, :], current_values
+
+    def restore_values(self, start: int, current_values: torch.Tensor) -> torch.Tensor:
+        if self.fused_restore is not None:
+            return self.fused_restore(self.codes, self.scales, current_values, self.codec.decode_table, start)
+        past = self.codec.unpack_rotated(self.codes[..., :start, :], self.scales[..., :start, :])
+        return torch.cat((past, current_values), dim=-2)
 
     @property
     def payload_bytes(self) -> int:
@@ -119,11 +125,16 @@ class CudaCacheSetup:
             raise ValueError(f"Unknown CUDA cache mode: {mode}")
         self.config = config
         self.codec = None
+        self.fused_restore = None
         self.backend = "sdpa"
-        if mode == "fp16_k_tq4_v":
+        if mode != "fp16":
+            if mode == FUSED_MODE:
+                from fused_values import FusedValueRestorer
+
+                self.fused_restore = FusedValueRestorer()
             codec = CudaCodec.create(config.head_dim, device)
             self.codec = codec
-            self.backend = f"packed_v_cuda_sdpa_{config.head_dim}_{device.index}"
+            self.backend = f"packed_v_cuda_sdpa_{mode}_{config.head_dim}_{device.index}"
             sdpa = ALL_ATTENTION_FUNCTIONS["sdpa"]
 
             def rotated_value_attention(module, query, key, value, attention_mask, **kwargs):
@@ -137,7 +148,7 @@ class CudaCacheSetup:
         if self.codec is None:
             return DynamicCache(config=self.config)
         return Cache(layers=[
-            CudaMixedLayer(capacity, self.codec) for _ in range(self.config.num_hidden_layers)
+            CudaMixedLayer(capacity, self.codec, self.fused_restore) for _ in range(self.config.num_hidden_layers)
         ])
 
     def storage_bytes(self, cache: Cache) -> int:
